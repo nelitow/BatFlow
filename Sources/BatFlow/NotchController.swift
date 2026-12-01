@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 import Combine
 
@@ -91,35 +92,119 @@ final class HoverTrackingView: NSView {
 }
 
 /// The always-on wattage readout. It widens the notch to the left, drawn in plain
-/// AppKit so that refreshing it every few seconds costs next to nothing.
+/// AppKit so that refreshing it costs next to nothing. When a new sample lands,
+/// the wattages glide to it on a display link (60/120 Hz) and the link stops
+/// as soon as they arrive, so an idle readout does no per-frame work.
 final class PowerPillView: NSView {
     /// Space between the pill's rounded left end and the text.
-    static let leadingPadding: CGFloat = 8
+    static let leadingPadding: CGFloat = 12
     /// Three stacked lines have to fit in the notch's ~32 pt height.
     static let lineHeight: CGFloat = 9.5
     /// How far the pill tucks under the hardware notch, so its flat bottom edge
     /// meets the notch's rounded corner without a gap.
     static let overlap: CGFloat = 12
+    /// Gap between the text and the part of the pill hidden under the notch.
+    static let textTrailingInset: CGFloat = 2
 
-    private let label = NSTextField(labelWithString: "")
+    /// Called with the width the pill needs whenever the text is redrawn.
+    var onWidthChange: ((CGFloat) -> Void)?
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        label.alignment = .right
-        label.maximumNumberOfLines = 3
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -(Self.overlap + 2)),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor)
-        ])
-    }
+    private var snapshot: PowerSnapshot?
+    /// Adapter and system watts as currently drawn, mid-glide or settled.
+    private var shown = (charger: 0.0, system: 0.0)
+    private var glideFrom = (charger: 0.0, system: 0.0)
+    private var glideStart: CFTimeInterval = 0
+    private var glideDuration: CFTimeInterval = 1
+    private var displayLink: CADisplayLink?
+    /// The formatted values last drawn; the text is rebuilt only when this changes.
+    private var renderedKey: [String] = []
+    private var renderedWidth: CGFloat = 0
+    /// Drawn straight into the view rather than through an NSTextField: during a
+    /// glide the text can change dozens of times a second, and skipping the text
+    /// field's Auto Layout pass keeps each change to a plain redraw.
+    private var text: NSAttributedString?
+    private var textSize: CGSize = .zero
+    private var symbolCache: [String: NSImage] = [:]
 
-    required init?(coder: NSCoder) { fatalError() }
 
     /// Power in (adapter, when plugged in), system draw and battery level.
-    /// Returns the pill width the new text needs.
-    func update(_ snap: PowerSnapshot) -> CGFloat {
+    func update(_ snap: PowerSnapshot) {
+        let isFirst = snapshot == nil
+        snapshot = snap
+        // Glide only when the readout would actually show a different number:
+        // the SMC's sub-0.1 W jitter would otherwise keep the link running.
+        let target = (
+            LiveMotion.quantize(snap.chargerWattsActual, to: 0.1),
+            LiveMotion.quantize(snap.systemWatts, to: 0.1)
+        )
+        let visible = (
+            LiveMotion.quantize(shown.charger, to: 0.1),
+            LiveMotion.quantize(shown.system, to: 0.1)
+        )
+        if isFirst || (displayLink == nil && visible == target) {
+            shown = (snap.chargerWattsActual, snap.systemWatts)
+        } else if shown != (snap.chargerWattsActual, snap.systemWatts) {
+            glideFrom = shown
+            glideStart = CACurrentMediaTime()
+            glideDuration = LiveMotion.duration
+            if displayLink == nil, window != nil {
+                let link = displayLink(target: self, selector: #selector(step(_:)))
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
+            if displayLink == nil { shown = (snap.chargerWattsActual, snap.systemWatts) }
+        }
+        render(forceReport: true)
+    }
+
+    func stopAnimating() {
+        displayLink?.invalidate()
+        displayLink = nil
+        if let snap = snapshot { shown = (snap.chargerWattsActual, snap.systemWatts) }
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard let snap = snapshot else { return stopAnimating() }
+        let t = min(1, (link.targetTimestamp - glideStart) / glideDuration)
+        shown = (
+            glideFrom.charger + (snap.chargerWattsActual - glideFrom.charger) * t,
+            glideFrom.system + (snap.systemWatts - glideFrom.system) * t
+        )
+        if t >= 1 { stopAnimating() }
+        render(forceReport: false)
+    }
+
+    /// Rebuilds the text from `snapshot` and `shown`. Skips the redraw and the
+    /// width report when the formatted text is unchanged (most frames: a glide
+    /// crosses a 0.1 W step only every few frames).
+    private func render(forceReport: Bool) {
+        guard let snap = snapshot else { return }
+        let chargerText = String(format: "%.1fW", shown.charger)
+        let systemText = String(format: "%.1fW", shown.system)
+        let key = [
+            snap.hasChargerConnected ? chargerText : "",
+            systemText,
+            "\(snap.batteryPercent)",
+            "\(snap.isCharging)"
+        ]
+        let changed = key != renderedKey
+        guard changed || forceReport else { return }
+        if changed {
+            let text = makeText(snap, chargerText: chargerText, systemText: systemText)
+            let bounds = text.boundingRect(with: .zero, options: [.usesLineFragmentOrigin])
+            self.text = text
+            textSize = CGSize(width: ceil(bounds.width), height: ceil(bounds.height))
+            renderedKey = key
+            renderedWidth = textSize.width + Self.overlap + Self.textTrailingInset + Self.leadingPadding
+            needsDisplay = true
+            toolTip = snap.hasChargerConnected
+                ? "Power in · System draw · Battery"
+                : "System draw · Battery"
+        }
+        onWidthChange?(renderedWidth)
+    }
+
+    private func makeText(_ snap: PowerSnapshot, chargerText: String, systemText: String) -> NSAttributedString {
         let text = NSMutableAttributedString()
         let font = NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .semibold)
         let symbolConfig = NSImage.SymbolConfiguration(pointSize: 6.5, weight: .bold)
@@ -132,8 +217,7 @@ final class PowerPillView: NSView {
             if text.length > 0 {
                 text.append(NSAttributedString(string: "\n", attributes: [.font: font]))
             }
-            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(symbolConfig.applying(.init(paletteColors: [color]))) {
+            if let image = symbolImage(symbol, color: color, config: symbolConfig) {
                 let attachment = NSTextAttachment()
                 attachment.image = image
                 text.append(NSAttributedString(attachment: attachment))
@@ -143,9 +227,9 @@ final class PowerPillView: NSView {
         }
 
         if snap.hasChargerConnected {
-            append(symbol: "powerplug.fill", String(format: "%.1fW", snap.chargerWattsActual), color: .systemGreen)
+            append(symbol: "powerplug.fill", chargerText, color: .systemGreen)
         }
-        append(symbol: "bolt.fill", String(format: "%.1fW", snap.systemWatts), color: .white)
+        append(symbol: "bolt.fill", systemText, color: .white)
         append(
             symbol: BatteryGlyph.name(percent: snap.batteryPercent, charging: snap.isCharging),
             "\(snap.batteryPercent)%",
@@ -153,11 +237,16 @@ final class PowerPillView: NSView {
         )
 
         text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
-        label.attributedStringValue = text
-        toolTip = snap.hasChargerConnected
-            ? "Power in · System draw · Battery"
-            : "System draw · Battery"
-        return ceil(label.fittingSize.width) + Self.overlap + 2 + Self.leadingPadding
+        return text
+    }
+
+    private func symbolImage(_ name: String, color: NSColor, config: NSImage.SymbolConfiguration) -> NSImage? {
+        let key = "\(name)|\(color)"
+        if let cached = symbolCache[key] { return cached }
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config.applying(.init(paletteColors: [color])))
+        symbolCache[key] = image
+        return image
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -174,6 +263,16 @@ final class PowerPillView: NSView {
         path.close()
         NSColor.black.setFill()
         path.fill()
+
+        text?.draw(
+            with: NSRect(
+                x: bounds.maxX - Self.overlap - Self.textTrailingInset - textSize.width,
+                y: (bounds.height - textSize.height) / 2,
+                width: textSize.width,
+                height: textSize.height
+            ),
+            options: [.usesLineFragmentOrigin]
+        )
     }
 }
 
@@ -414,22 +513,26 @@ final class NotchController: NSObject, NSWindowDelegate {
         guard let pillWindow, let pillView else { return }
         let shouldShow = viewModel.showsNotchPower && (geometry?.hasNotch ?? false) && !viewModel.isNotchVisible
         if shouldShow {
-            let width = pillView.update(viewModel.currentSnapshot)
-            // Resize only when the text grows or shrinks noticeably, so the pill
-            // doesn't jitter as digits change.
-            if let notch = geometry?.notchRect, abs(width - pillWidth) > 4 {
-                pillWidth = width
-                pillWindow.setFrame(NSRect(
-                    x: notch.minX - width + PowerPillView.overlap,
-                    y: notch.minY,
-                    width: width,
-                    height: notch.height
-                ), display: true)
-            }
             if !pillWindow.isVisible { pillWindow.orderFrontRegardless() }
+            pillView.update(viewModel.currentSnapshot)
         } else if pillWindow.isVisible {
+            pillView.stopAnimating()
             pillWindow.orderOut(nil)
         }
+    }
+
+    private func resizePill(to width: CGFloat) {
+        guard let pillWindow, let notch = geometry?.notchRect else { return }
+        // Resize only when the text grows or shrinks noticeably, so the pill
+        // doesn't jitter as digits change.
+        guard abs(width - pillWidth) > 4 else { return }
+        pillWidth = width
+        pillWindow.setFrame(NSRect(
+            x: notch.minX - width + PowerPillView.overlap,
+            y: notch.minY,
+            width: width,
+            height: notch.height
+        ), display: true)
     }
 
     private func makePillWindow() -> NSWindow {
@@ -442,6 +545,7 @@ final class NotchController: NSObject, NSWindowDelegate {
         window.collectionBehavior = Self.collectionBehavior
         window.isReleasedWhenClosed = false
         let view = PowerPillView()
+        view.onWidthChange = { [weak self] width in self?.resizePill(to: width) }
         window.contentView = view
         pillView = view
         return window

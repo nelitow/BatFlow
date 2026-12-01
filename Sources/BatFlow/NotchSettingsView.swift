@@ -36,7 +36,7 @@ struct NotchSettingsView: View {
                         .pickerStyle(.segmented)
                         .frame(width: 96)
                     }
-                    SettingsRow("Update Every") {
+                    SettingsRow("Chart & Apps") {
                         Picker("", selection: $viewModel.pollingInterval) {
                             Text("1 second").tag(1.0)
                             Text("2 seconds").tag(2.0)

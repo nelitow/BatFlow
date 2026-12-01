@@ -21,7 +21,7 @@ public final class TelemetryViewModel: ObservableObject {
     @Published private(set) var appEstimates: [AppPowerEstimate]?
 
     /// True while the notch panel is open. The full poll (history, per-app
-    /// sampling) only runs while this is set; otherwise a slow poll feeds the
+    /// sampling) only runs while this is set; otherwise a lighter poll feeds the
     /// readout beside the notch.
     public var isNotchVisible: Bool = false {
         didSet {
@@ -49,6 +49,8 @@ public final class TelemetryViewModel: ObservableObject {
     }
 
     private var timerCancellable: AnyCancellable?
+    private var liveCancellable: AnyCancellable?
+    private var lastFreshSample: Date?
     private let service = PowerTelemetryService.shared
     private let appSampler = AppPowerSampler()
     /// Recent system-power readings, open or closed, used to find the idle floor.
@@ -56,7 +58,13 @@ public final class TelemetryViewModel: ObservableObject {
 
     /// Samples kept for the sparkline (about 6 minutes at the default 2 s interval).
     private static let historyLimit = 180
-    private static let closedInterval: TimeInterval = 5
+    /// The SMC refreshes its power rails about once a second, so polling much
+    /// faster than this finds nothing new. A full snapshot costs ~1 ms.
+    private static let closedInterval: TimeInterval = 1
+    /// While the panel is open, the readings are polled this often so a new SMC
+    /// value is picked up within a fraction of its ~1 s cadence. The views then
+    /// glide to it at the display's refresh rate (see `LiveMotion`).
+    private static let liveInterval: TimeInterval = 0.25
     private static let floorWindow: TimeInterval = 30 * 60
     private static let typicalIdleWatts: Double = 5
 
@@ -77,26 +85,49 @@ public final class TelemetryViewModel: ObservableObject {
     private func startTimer() {
         timerCancellable?.cancel()
         timerCancellable = nil
+        liveCancellable?.cancel()
+        liveCancellable = nil
         if isNotchVisible {
             timerCancellable = Timer.publish(every: pollingInterval, on: .main, in: .common)
                 .autoconnect()
                 .sink { [weak self] _ in self?.refresh() }
-        } else if showsNotchPower {
-            timerCancellable = Timer.publish(every: Self.closedInterval, tolerance: 1, on: .main, in: .common)
+            liveCancellable = Timer.publish(every: Self.liveInterval, tolerance: 0.05, on: .main, in: .common)
                 .autoconnect()
-                .sink { [weak self] _ in self?.refreshClosed() }
+                .sink { [weak self] _ in self?.refreshLive() }
+        } else if showsNotchPower {
+            timerCancellable = Timer.publish(every: Self.closedInterval, tolerance: 0.25, on: .main, in: .common)
+                .autoconnect()
+                .sink { [weak self] _ in self?.refreshLive() }
         }
     }
 
-    private func refreshClosed() {
+    /// Picks up fresh readings without touching history or the app split.
+    /// Publishes only when something shown actually changed.
+    private func refreshLive() {
         let snap = service.fetchSnapshot()
-        currentSnapshot = snap
         recordFloorSample(snap)
+        if !snap.hasSameReadings(as: currentSnapshot) {
+            publish(snap)
+        }
+    }
+
+    /// Sets the snapshot and tracks how often the SMC actually produces a new
+    /// system reading, so glides can last exactly one sample gap.
+    private func publish(_ snap: PowerSnapshot) {
+        if snap.systemWatts != currentSnapshot.systemWatts {
+            let now = snap.timestamp
+            if let last = lastFreshSample {
+                let gap = min(max(now.timeIntervalSince(last), 0.4), 2.5)
+                LiveMotion.duration += (gap - LiveMotion.duration) * 0.3
+            }
+            lastFreshSample = now
+        }
+        currentSnapshot = snap
     }
 
     private func refresh() {
         let snap = service.fetchSnapshot()
-        currentSnapshot = snap
+        publish(snap)
         recordFloorSample(snap)
         history.append(snap)
         if history.count > Self.historyLimit {
@@ -111,6 +142,11 @@ public final class TelemetryViewModel: ObservableObject {
     private func recordFloorSample(_ snap: PowerSnapshot) {
         guard snap.systemWatts > 0 else { return }
         let now = Date()
+        // The live poll runs several times a second; one floor sample a second is plenty.
+        if let last = floorSamples.last, now.timeIntervalSince(last.time) < 1 {
+            if snap.systemWatts < last.watts { floorSamples[floorSamples.count - 1].watts = snap.systemWatts }
+            return
+        }
         floorSamples.append((now, snap.systemWatts))
         let cutoff = now.addingTimeInterval(-Self.floorWindow)
         if let first = floorSamples.first, first.time < cutoff {

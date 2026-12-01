@@ -70,7 +70,7 @@ private struct AppPowerRow: View {
                         .font(.system(size: 12))
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(String(format: "%.1f W", watts))
+                    LiveNumber(watts) { String(format: "%.1f W", $0) }
                         .font(.system(size: 12, weight: .medium))
                         .monospacedDigit()
                 }
@@ -81,6 +81,7 @@ private struct AppPowerRow: View {
                             Capsule()
                                 .fill(tint.opacity(0.8))
                                 .frame(width: max(2, proxy.size.width * min(1, fraction)))
+                                .animation(LiveMotion.animation, value: fraction)
                         }
                 }
                 .frame(height: 3)

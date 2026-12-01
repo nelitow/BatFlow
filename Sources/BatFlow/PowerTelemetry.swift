@@ -40,6 +40,24 @@ public struct PowerSnapshot: Sendable {
     public let timeToFullMin: Int?
 }
 
+extension PowerSnapshot {
+    /// True when every value the UI shows is unchanged, so a poll that found
+    /// nothing new doesn't trigger a redraw.
+    func hasSameReadings(as other: PowerSnapshot) -> Bool {
+        batteryPercent == other.batteryPercent
+            && batteryTempC == other.batteryTempC
+            && isCharging == other.isCharging
+            && isFullyCharged == other.isFullyCharged
+            && hasChargerConnected == other.hasChargerConnected
+            && chargerWattsActual == other.chargerWattsActual
+            && batteryWatts == other.batteryWatts
+            && systemWatts == other.systemWatts
+            && outputPortsWatts == other.outputPortsWatts
+            && timeToEmptyMin == other.timeToEmptyMin
+            && timeToFullMin == other.timeToFullMin
+    }
+}
+
 // MARK: - SMC Interop Structs & Constants
 
 private struct SMCVersion {

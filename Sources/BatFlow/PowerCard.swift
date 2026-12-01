@@ -17,6 +17,7 @@ struct PowerCard: View {
                             .font(.system(size: 32, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .contentTransition(.numericText())
+                            .animation(.snappy, value: snap.batteryPercent)
                         Image(systemName: BatteryGlyph.name(percent: snap.batteryPercent, charging: snap.isCharging || snap.hasChargerConnected))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(snap.isCharging ? Color.green : Color.white, Color.white.opacity(0.35))
@@ -32,18 +33,26 @@ struct PowerCard: View {
                     MetricRow(
                         icon: "powerplug.fill",
                         label: "Adapter",
-                        value: snap.hasChargerConnected ? watts(snap.chargerWattsActual) : "—",
+                        value: snap.hasChargerConnected ? snap.chargerWattsActual : nil,
+                        format: Self.watts,
                         tint: .green
                     )
-                    MetricRow(icon: "cpu", label: "System", value: watts(snap.systemWatts), tint: .blue)
+                    MetricRow(icon: "cpu", label: "System", value: snap.systemWatts, format: Self.watts, tint: .blue)
                     MetricRow(
                         icon: "battery.100percent",
                         label: "Battery",
-                        value: String(format: "%@%.1f W", snap.batteryWatts > 0.05 ? "+" : "", snap.batteryWatts),
+                        value: snap.batteryWatts,
+                        format: { String(format: "%@%.1f W", $0 > 0.05 ? "+" : "", $0) },
                         tint: snap.batteryWatts < -0.05 ? .orange : .green
                     )
-                    MetricRow(icon: "cable.connector", label: "Accessories", value: watts(snap.outputPortsWatts), tint: .purple)
-                    MetricRow(icon: "thermometer.medium", label: "Temperature", value: viewModel.formattedTemp(snap.batteryTempC), tint: .orange)
+                    MetricRow(icon: "cable.connector", label: "Accessories", value: snap.outputPortsWatts, format: Self.watts, tint: .purple)
+                    MetricRow(
+                        icon: "thermometer.medium",
+                        label: "Temperature",
+                        value: snap.batteryTempC,
+                        format: { [viewModel] in viewModel.formattedTemp($0) },
+                        tint: .orange
+                    )
                 }
 
                 Spacer(minLength: 0)
@@ -54,7 +63,7 @@ struct PowerCard: View {
         }
     }
 
-    private func watts(_ value: Double) -> String {
+    private static func watts(_ value: Double) -> String {
         String(format: "%.1f W", value)
     }
 
@@ -76,7 +85,9 @@ struct PowerCard: View {
 private struct MetricRow: View {
     let icon: String
     let label: String
-    let value: String
+    /// `nil` shows a dash.
+    let value: Double?
+    let format: (Double) -> String
     let tint: Color
 
     var body: some View {
@@ -89,7 +100,13 @@ private struct MetricRow: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 4)
-            Text(value)
+            Group {
+                if let value {
+                    LiveNumber(value, format: format)
+                } else {
+                    Text("—")
+                }
+            }
                 .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
         }
