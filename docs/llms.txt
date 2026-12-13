@@ -1,0 +1,15 @@
+# BatFlow
+
+> Free, open-source (MIT) macOS notch utility for Apple Silicon Macs on macOS 14 Sonoma or later. It shows live power and battery readings; it never changes charging.
+
+- Open: point at the notch or press Control-Option-N. On Macs without a notch the panel opens from the top centre of the menu bar.
+- Power card: battery level, time to full or empty, live watts for the adapter, system, battery and USB-C accessories, rolling graph.
+- Battery temperature from the Apple Silicon SMC keys TB0T, TB1T and TB2T, in °C or °F.
+- Readout beside the notch: power in, system draw and battery percentage (can be turned off).
+- Apps card: an estimate of each app's share of system power from its CPU time. Not a measurement.
+- Slack unreads from Slack's Dock badge. Needs Accessibility access, no Slack token.
+- Updates: signed Sparkle updates from GitHub Releases; builds are signed with Developer ID and notarized.
+- Price: free. No account, no tracking. The update check is the only network request.
+- Download: https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip
+- Homebrew: brew install --cask nelitow/tap/batflow
+- Source: https://github.com/nelitow/BatFlow
