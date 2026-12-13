@@ -87,7 +87,7 @@ Gatekeeper (`spctl`) can't be checked on this Mac: assessments are turned off he
 
 ### CI, without secrets
 
-PR #8 runs **Build (unsigned)**: the ad-hoc build, a launch smoke test, then the artifact. It passes: <https://github.com/nelitow/BatFlow/actions/runs/49151550326>. On the runner (a VM with no SMC or battery) the smoke test reports `PASS notch-panel`, `PASS hotkey` and `INFO sparkle: no SUPublicEDKey in this build, updater off`. **Sign, notarize and publish** is skipped, because it only runs on tags.
+The runner has Gatekeeper on (`spctl --status` → `assessments enabled`, and the ad-hoc build is `rejected`), so the release job's `spctl` checks mean something. PR #8 runs **Build (unsigned)**: the ad-hoc build, a launch smoke test, then the artifact. It passes: <https://github.com/nelitow/BatFlow/actions/runs/49151550326>. On the runner (a VM with no SMC or battery) the smoke test reports `PASS notch-panel`, `PASS hotkey` and `INFO sparkle: no SUPublicEDKey in this build, updater off`. **Sign, notarize and publish** is skipped, because it only runs on tags.
 
 ### Not run yet (needs the owner's credentials)
 
@@ -101,7 +101,7 @@ The tag job itself: certificate import, notarization, stapling, `spctl` and publ
 4. Add the GitHub secrets (§4):
    `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `APP_STORE_CONNECT_API_KEY_P8_BASE64`, `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID`, `SPARKLE_PRIVATE_KEY`, and optionally `HOMEBREW_TAP_TOKEN`.
 5. Create `nelitow/homebrew-tap` (§5), because the README and the website show the `brew` command.
-6. Merge PR #8, then `git tag -a v1.1.0 -m "BatFlow 1.1.0" && git push origin v1.1.0`, and watch the run.
+6. Merge PR #8 **right before** tagging, once steps 1 to 5 are done, then `git tag -a v1.1.0 -m "BatFlow 1.1.0" && git push origin v1.1.0`, and watch the run. Merging earlier makes the README on `main` say "signed and notarized" and show the `brew` command while the latest release is still the ad-hoc 1.0.8.
 7. Copy the release's `batflow.rb` into the tap, unless `HOMEBREW_TAP_TOKEN` is set.
 8. Turn on GitHub Pages for `main` `/docs` and submit the sitemap (§6).
 9. On your own Mac: quit the old BatFlow, install 1.1.0, allow Accessibility for the new app, remove the old entry, and re-add it to Login Items if you want it there.
