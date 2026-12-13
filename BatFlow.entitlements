@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Hardened runtime entitlements for BatFlow. Intentionally empty: SMC and
+  AppleSmartBattery reads (IOKit), proc_pid_rusage, the Carbon hotkey, the
+  Accessibility read of the Dock badge (a TCC grant, not an entitlement) and
+  Sparkle all run under the hardened runtime with no exceptions.
+  See READY.md for the test that showed this.
+-->
+<dict/>
+</plist>
