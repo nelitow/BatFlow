@@ -178,7 +178,7 @@ public final class PowerTelemetryService: @unchecked Sendable {
 
     /// Reads a 32-bit float SMC key. Returns `nil` if the key is absent on this Mac,
     /// is not a `flt ` key, or the read fails.
-    private func readSMCFloatKey(_ keyStr: String) -> Double? {
+    func readSMCFloatKey(_ keyStr: String) -> Double? {
         smcLock.lock()
         defer { smcLock.unlock() }
 

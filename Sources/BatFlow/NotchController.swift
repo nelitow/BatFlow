@@ -312,6 +312,9 @@ final class NotchController: NSObject, NSWindowDelegate {
     private static let hoverCloseDelay: TimeInterval = 1.5
 
     var isOpen: Bool { state.isExpanded }
+    var isPanelVisible: Bool { panel?.isVisible ?? false }
+    var panelFrameDescription: String { panel.map { NSStringFromRect($0.frame) } ?? "none" }
+    var hotKeyStatus: OSStatus? { hotKey?.status }
 
     init(viewModel: TelemetryViewModel) {
         self.viewModel = viewModel
@@ -424,6 +427,10 @@ final class NotchController: NSObject, NSWindowDelegate {
                 self.scheduleClose(after: Self.hoverCloseDelay)
             }
         }
+    }
+
+    func showSettings() {
+        state.showingSettings = true
     }
 
     func close() {

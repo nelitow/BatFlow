@@ -18,7 +18,11 @@ final class GlobalHotKey {
         self.action = action
     }
 
-    func register(keyCode: UInt32 = defaultKeyCode, modifiers: UInt32 = defaultModifiers) {
+    /// Result of the last `RegisterEventHotKey`, `noErr` when the shortcut is live.
+    private(set) var status: OSStatus?
+
+    @discardableResult
+    func register(keyCode: UInt32 = defaultKeyCode, modifiers: UInt32 = defaultModifiers) -> OSStatus {
         unregister()
 
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -38,7 +42,9 @@ final class GlobalHotKey {
         )
 
         let id = EventHotKeyID(signature: OSType(0x4246_4C57), id: 1) // "BFLW"
-        RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
+        let result = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &hotKeyRef)
+        status = result
+        return result
     }
 
     func unregister() {
@@ -46,5 +52,6 @@ final class GlobalHotKey {
         if let handlerRef { RemoveEventHandler(handlerRef) }
         hotKeyRef = nil
         handlerRef = nil
+        status = nil
     }
 }
