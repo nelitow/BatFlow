@@ -6,6 +6,7 @@ import AppKit
 struct NotchSettingsView: View {
     @ObservedObject var viewModel: TelemetryViewModel
     @ObservedObject private var slack = SlackBadgeStore.shared
+    @ObservedObject private var updater = Updater.shared
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -56,10 +57,14 @@ struct NotchSettingsView: View {
                     }
                 }
 
+                SettingsGroup(title: "Updates") {
+                    SettingsRow("BatFlow \(version)", status: updater.isAvailable ? nil : "Updates are off in this build") {
+                        Button("Check for Updates…") { updater.checkForUpdates() }
+                            .disabled(!updater.canCheckForUpdates)
+                    }
+                }
+
                 HStack {
-                    Text("BatFlow \(version)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
                     Spacer()
                     Button("Quit BatFlow") { NSApp.terminate(nil) }
                 }
