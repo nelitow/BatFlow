@@ -18,15 +18,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Before anything reads settings.
+        LegacyDefaults.migrateIfNeeded()
+
+        if SelfTest.isRequested {
+            Updater.shared.feedURLOverride = SelfTest.argument(after: "--self-test-feed")
+        }
+        Updater.shared.start()
 
         let notch = NotchController(viewModel: TelemetryViewModel())
         notch.start()
         notchController = notch
 
-        // Opens the panel pinned at launch, for screenshots and UI review.
-        if CommandLine.arguments.contains("--open-notch") {
+        if SelfTest.isRequested {
+            Task { await SelfTest.run(notch: notch) }
+            return
+        }
+
+        // Opens the panel (or its settings) pinned at launch, for screenshots and UI review.
+        let showSettings = CommandLine.arguments.contains("--open-settings")
+        if showSettings || CommandLine.arguments.contains("--open-notch") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 notch.open(pinned: true)
+                if showSettings { notch.showSettings() }
             }
         }
     }

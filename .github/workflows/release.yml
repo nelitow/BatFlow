@@ -1,5 +1,8 @@
 name: Release BatFlow
 
+# Pull requests and pushes to main build an unsigned app to check the build.
+# Pushing a tag vX.Y.Z builds, signs with Developer ID, notarizes and publishes
+# that version. Releasing is described in RELEASING.md.
 on:
   pull_request:
   push:
@@ -7,112 +10,299 @@ on:
       - main
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      bump:
-        description: Which version part to increment
-        type: choice
-        options: [patch, minor, major]
-        default: patch
 
 permissions:
-  contents: write
+  contents: read
 
-# Release runs must not overlap: two of them would read the same "latest tag"
-# and compute the same next version. PR runs are per-PR and safe to cancel.
 concurrency:
-  group: release-${{ github.event.pull_request.number || 'main' }}
+  group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-jobs:
-  release:
-    name: Build & Release
-    runs-on: macos-latest
+env:
+  SPARKLE_VERSION: 2.10.1
+  SPARKLE_SHA256: 1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
 
+jobs:
+  build:
+    name: Build (unsigned)
+    if: github.ref_type != 'tag'
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0 # also fetches tags, needed to compute the next version
-
-      - name: Determine version
-        id: version
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            tag="${GITHUB_REF#refs/tags/}"
-          else
-            latest=$(git tag -l 'v*' --sort=-v:refname | head -n1)
-            IFS=. read -r major minor patch <<< "${latest:-v0.0.0}"
-            major="${major#v}"
-            case "${{ github.event.inputs.bump }}" in
-              major) major=$((major + 1)); minor=0; patch=0 ;;
-              minor) minor=$((minor + 1)); patch=0 ;;
-              *)     patch=$((patch + 1)) ;;
-            esac
-            tag="v${major}.${minor}.${patch}"
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "short=${tag#v}" >> "$GITHUB_OUTPUT"
-          echo "Version: $tag"
+          fetch-depth: 0 # tags, for the version
 
       - name: Build BatFlow.app
+        run: ./scripts/build-app.sh
+
+      - name: Launch smoke test
         run: |
           set -euo pipefail
-          swift build -c release
-          binary="$(swift build -c release --show-bin-path)/BatFlow"
+          perl -e 'alarm 90; exec @ARGV' build/BatFlow.app/Contents/MacOS/BatFlow --self-test | tee self-test.txt
+          grep -q '^INFO bundle: com.nelitojr.BatFlow ' self-test.txt
+          grep -q '^INFO sparkle: no SUPublicEDKey' self-test.txt
 
-          mkdir -p BatFlow.app/Contents/MacOS
-          cp "$binary" BatFlow.app/Contents/MacOS/BatFlow
-
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ steps.version.outputs.short }}" Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ steps.version.outputs.short }}" Info.plist
-          cp Info.plist BatFlow.app/Contents/Info.plist
-
-          codesign -s - --force BatFlow.app
-
-      - name: Verify bundle
+      # The release job relies on Gatekeeper being on in the runner image.
+      - name: Gatekeeper status
         run: |
-          set -euo pipefail
-          app=BatFlow.app
-          plutil -lint "$app/Contents/Info.plist"
-          codesign --verify --strict "$app"
-          test -x "$app/Contents/MacOS/BatFlow"
-
-          stamped=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
-          if [[ "$stamped" != "${{ steps.version.outputs.short }}" ]]; then
-            echo "::error::Bundle reports version $stamped, expected ${{ steps.version.outputs.short }}"
-            exit 1
-          fi
-          echo "OK: $stamped, $(lipo -archs "$app/Contents/MacOS/BatFlow")"
+          spctl --status
+          spctl -a -vvv -t exec build/BatFlow.app || true
+          spctl -a -vvv -t install build/BatFlow.app || true
 
       - name: Package
-        run: ditto -c -k --keepParent BatFlow.app BatFlow-macOS.zip
+        run: ditto -c -k --keepParent build/BatFlow.app BatFlow-macOS.zip
 
       # Lets you download and run the build straight from a pull request.
       - name: Upload build
         uses: actions/upload-artifact@v4
         with:
-          name: BatFlow-${{ steps.version.outputs.tag }}
+          name: BatFlow-unsigned-${{ github.sha }}
           path: BatFlow-macOS.zip
 
-      - name: Tag and publish
-        if: github.event_name != 'pull_request'
+  release:
+    name: Sign, notarize and publish
+    if: github.ref_type == 'tag'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      APP_STORE_CONNECT_API_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_BASE64 }}
+      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      # Nothing is built or published unless every signing secret is present.
+      - name: Check signing secrets
+        run: |
+          missing=()
+          for name in MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD \
+                      APP_STORE_CONNECT_API_KEY_P8_BASE64 APP_STORE_CONNECT_API_KEY_ID \
+                      APP_STORE_CONNECT_API_ISSUER_ID SPARKLE_PRIVATE_KEY; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing repository secrets: ${missing[*]}. Nothing was published. See RELEASING.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Read version from tag
+        id: version
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag $tag is not vX.Y.Z or vX.Y.Z-suffix"
+            exit 1
+          fi
+          if gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null | grep -q false; then
+            echo "::error::Release $tag is already published. Tag a new version instead."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          [[ "$tag" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Import Developer ID certificate
+        id: signing
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/batflow-signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+
+          echo "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" \
+            -f pkcs12 -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          # The intermediate, in case the .p12 only holds the leaf certificate.
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" || true
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          existing=()
+          while IFS= read -r entry; do
+            entry="${entry#"${entry%%[![:space:]]*}"}"
+            existing+=("${entry//\"/}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$keychain" "${existing[@]}"
+
+          line="$(security find-identity -v -p codesigning "$keychain" | grep 'Developer ID Application' | head -n1 || true)"
+          if [[ -z "$line" ]]; then
+            echo "::error::The .p12 in MACOS_CERTIFICATE_P12_BASE64 has no valid Developer ID Application identity"
+            exit 1
+          fi
+          hash="$(awk '{print $2}' <<<"$line")"
+          echo "Signing with: $(sed -E 's/^ *[0-9]+\) [0-9A-F]+ //' <<<"$line")"
+          echo "identity=$hash" >> "$GITHUB_OUTPUT"
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
+
+      - name: Install Sparkle tools
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz" \
+            -o "$RUNNER_TEMP/sparkle.tar.xz"
+          echo "$SPARKLE_SHA256  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/sparkle"
+          tar -xf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          echo "SPARKLE_BIN=$RUNNER_TEMP/sparkle/bin" >> "$GITHUB_ENV"
+
+          umask 077
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$RUNNER_TEMP/sparkle_private_key"
+          echo "SPARKLE_KEY_FILE=$RUNNER_TEMP/sparkle_private_key" >> "$GITHUB_ENV"
+          public_key="$(swift scripts/sparkle-public-key.swift < "$RUNNER_TEMP/sparkle_private_key")"
+          echo "Sparkle public key: $public_key"
+          echo "SPARKLE_PUBLIC_KEY=$public_key" >> "$GITHUB_ENV"
+
+      - name: Build and sign BatFlow.app
+        run: ./scripts/build-app.sh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+
+      - name: Check signature
+        run: |
+          set -euo pipefail
+          app=build/BatFlow.app
+          codesign --verify --strict --deep --verbose=2 "$app"
+          details="$(codesign -dvv "$app" 2>&1)"
+          echo "$details"
+          grep -q 'flags=0x10000(runtime)' <<<"$details" || { echo "::error::Hardened runtime is off"; exit 1; }
+          grep -q 'Authority=Developer ID Application' <<<"$details" || { echo "::error::Not signed with Developer ID"; exit 1; }
+          grep -q 'Timestamp=' <<<"$details" || { echo "::error::No secure timestamp"; exit 1; }
+          codesign -d --entitlements - "$app"
+          stamped=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          [[ "$stamped" == "${{ steps.version.outputs.version }}" ]] || { echo "::error::Bundle says $stamped"; exit 1; }
+
+      # Under the hardened runtime dyld refuses frameworks from another team, so
+      # launching proves Sparkle was re-signed correctly.
+      - name: Launch smoke test
+        run: |
+          set -euo pipefail
+          perl -e 'alarm 90; exec @ARGV' build/BatFlow.app/Contents/MacOS/BatFlow --self-test | tee self-test.txt
+          grep -q '^PASS sparkle: started' self-test.txt
+
+      - name: Notarize and staple the app
+        run: |
+          set -euo pipefail
+          echo "$APP_STORE_CONNECT_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          notarize() {
+            local file="$1" result id status
+            result="$(xcrun notarytool submit "$file" \
+              --key "$RUNNER_TEMP/AuthKey.p8" \
+              --key-id "$APP_STORE_CONNECT_API_KEY_ID" \
+              --issuer "$APP_STORE_CONNECT_API_ISSUER_ID" \
+              --wait --timeout 45m --output-format json || true)"
+            echo "$result"
+            id="$(jq -r '.id // empty' <<<"$result" 2>/dev/null || true)"
+            status="$(jq -r '.status // empty' <<<"$result" 2>/dev/null || true)"
+            if [[ "$status" != "Accepted" ]]; then
+              [[ -n "$id" ]] && xcrun notarytool log "$id" --key "$RUNNER_TEMP/AuthKey.p8" \
+                --key-id "$APP_STORE_CONNECT_API_KEY_ID" --issuer "$APP_STORE_CONNECT_API_ISSUER_ID" || true
+              echo "::error::Notarization of $file: $status"
+              exit 1
+            fi
+          }
+          declare -f notarize > "$RUNNER_TEMP/notarize.sh"
+
+          ditto -c -k --keepParent build/BatFlow.app "$RUNNER_TEMP/BatFlow-notarize.zip"
+          notarize "$RUNNER_TEMP/BatFlow-notarize.zip"
+          xcrun stapler staple build/BatFlow.app
+          xcrun stapler validate build/BatFlow.app
+
+      - name: Package zip and DMG
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/notarize.sh"
+          mkdir -p dist
+          ditto -c -k --keepParent build/BatFlow.app dist/BatFlow-macOS.zip
+
+          staging="$RUNNER_TEMP/dmg"
+          rm -rf "$staging" && mkdir -p "$staging"
+          ditto build/BatFlow.app "$staging/BatFlow.app"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname BatFlow -srcfolder "$staging" -fs HFS+ -format UDZO -ov dist/BatFlow-macOS.dmg
+          codesign --force --sign "${{ steps.signing.outputs.identity }}" --timestamp dist/BatFlow-macOS.dmg
+          notarize dist/BatFlow-macOS.dmg
+          xcrun stapler staple dist/BatFlow-macOS.dmg
+          xcrun stapler validate dist/BatFlow-macOS.dmg
+
+      - name: Gatekeeper check
+        run: |
+          set -euo pipefail
+          check() { local out; out="$("$@" 2>&1)"; echo "$out"; grep -q 'source=Notarized Developer ID' <<<"$out"; }
+          check spctl -a -vvv -t exec build/BatFlow.app
+          check spctl -a -vvv -t install build/BatFlow.app
+          check spctl -a -vvv -t open --context context:primary-signature dist/BatFlow-macOS.dmg
+          codesign --verify --strict --deep --verbose=2 build/BatFlow.app
+
+          # What a user gets: unzip the download and check that copy.
+          rm -rf "$RUNNER_TEMP/unzipped" && mkdir -p "$RUNNER_TEMP/unzipped"
+          ditto -x -k dist/BatFlow-macOS.zip "$RUNNER_TEMP/unzipped"
+          check spctl -a -vvv -t exec "$RUNNER_TEMP/unzipped/BatFlow.app"
+
+      - name: Appcast and Homebrew cask
         run: |
           set -euo pipefail
           tag="${{ steps.version.outputs.tag }}"
+          version="${{ steps.version.outputs.version }}"
+          base="https://github.com/${{ github.repository }}/releases"
+          ./scripts/make-appcast.sh "$version" dist/BatFlow-macOS.zip \
+            "$base/download/$tag/BatFlow-macOS.zip" "$base/tag/$tag" dist/appcast.xml
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::notice::Release $tag already exists, nothing to publish"
-            exit 0
+          sha="$(shasum -a 256 dist/BatFlow-macOS.zip | awk '{print $1}')"
+          sed -E -e "s/^  version \".*\"/  version \"$version\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" \
+            Casks/batflow.rb > dist/batflow.rb
+          {
+            echo "### BatFlow $version"
+            echo '```'
+            shasum -a 256 dist/*
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Draft first, publish last: "latest" only moves once every asset is uploaded.
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.version.outputs.tag }}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --draft --verify-tag --title "BatFlow $tag" \
+              --notes-file .github/release-notes.md --generate-notes
           fi
-          if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            git tag "$tag"
-            git push origin "$tag"
+          gh release upload "$tag" --clobber \
+            dist/BatFlow-macOS.zip dist/BatFlow-macOS.dmg dist/appcast.xml dist/batflow.rb
+          if [[ "${{ steps.version.outputs.prerelease }}" == "true" ]]; then
+            gh release edit "$tag" --draft=false --prerelease
+          else
+            gh release edit "$tag" --draft=false --latest
           fi
 
-          gh release create "$tag" BatFlow-macOS.zip \
-            --title "BatFlow $tag" \
-            --generate-notes \
-            --target "$GITHUB_SHA"
+      - name: Update Homebrew tap
+        if: env.HOMEBREW_TAP_TOKEN != '' && steps.version.outputs.prerelease == 'false'
+        run: |
+          set -euo pipefail
+          tap="$RUNNER_TEMP/homebrew-tap"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/nelitow/homebrew-tap.git" "$tap"
+          mkdir -p "$tap/Casks"
+          cp dist/batflow.rb "$tap/Casks/batflow.rb"
+          cd "$tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/batflow.rb
+          git diff --cached --quiet || git commit -m "batflow ${{ steps.version.outputs.version }}"
+          git push
+
+      - name: Clean up signing material
+        if: always()
+        run: |
+          [[ -n "${{ steps.signing.outputs.keychain }}" ]] && security delete-keychain "${{ steps.signing.outputs.keychain }}" || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/sparkle_private_key" "$RUNNER_TEMP/cert.p12"

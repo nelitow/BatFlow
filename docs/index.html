@@ -3,15 +3,98 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BatFlow — Real-Time Power Telemetry & Battery Flow for macOS</title>
-    <meta name="description" content="Open-source macOS menu bar application for real-time charge flow visualization, Apple Silicon SMC battery temperature sensing, and USB-C output port wattage monitoring. Modern replacement for BatFi.">
-    <meta name="keywords" content="macOS battery monitor, BatFi alternative, macOS 15, macOS 27, charge flow graph, Apple Silicon SMC temperature, USB-C port wattage, Swift, SwiftUI">
-    
-    <!-- Open Graph / Social Media -->
-    <meta property="og:title" content="BatFlow — Power Telemetry & Battery Flow for macOS">
-    <meta property="og:description" content="Real-time charge flow diagram, Apple Silicon SMC battery temperature, and USB-C output port wattage inspector for macOS.">
-    <meta property="og:image" content="hero.jpg">
+    <title>BatFlow: live power and battery readings in your Mac's notch</title>
+    <meta name="description" content="Free, open-source macOS app for Apple Silicon. Point at the notch to see live adapter, system and battery watts, battery temperature from the SMC, a rough power estimate per app and Slack unreads. macOS 14 or later.">
+    <link rel="canonical" href="https://nelitow.github.io/BatFlow/">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0b0f19">
+
     <meta property="og:type" content="website">
+    <meta property="og:site_name" content="BatFlow">
+    <meta property="og:url" content="https://nelitow.github.io/BatFlow/">
+    <meta property="og:title" content="BatFlow: live power and battery readings in your Mac's notch">
+    <meta property="og:description" content="Point at the notch to see live watts in and out, battery temperature and which apps are using the power. Free and open source, for Apple Silicon Macs on macOS 14 or later.">
+    <meta property="og:image" content="https://nelitow.github.io/BatFlow/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="BatFlow's notch panel: a Power card with battery percentage, time remaining and adapter, system, battery and accessory watts, next to an Apps card with each app's estimated watts">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="BatFlow: live power and battery readings in your Mac's notch">
+    <meta name="twitter:description" content="Live watts in and out, battery temperature and power per app, from the notch. Free and open source.">
+    <meta name="twitter:image" content="https://nelitow.github.io/BatFlow/og-image.jpg">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://nelitow.github.io/BatFlow/#website",
+          "url": "https://nelitow.github.io/BatFlow/",
+          "name": "BatFlow",
+          "inLanguage": "en"
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://nelitow.github.io/BatFlow/#app",
+          "name": "BatFlow",
+          "description": "A macOS notch utility that shows live adapter, system, battery and USB-C accessory watts, battery temperature from the SMC, a rough power estimate per app and Slack unreads.",
+          "url": "https://nelitow.github.io/BatFlow/",
+          "applicationCategory": "UtilitiesApplication",
+          "operatingSystem": "macOS 14 or later",
+          "processorRequirements": "Apple Silicon (arm64)",
+          "softwareRequirements": "macOS 14 Sonoma or later",
+          "downloadUrl": "https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip",
+          "installUrl": "https://github.com/nelitow/BatFlow/releases/latest",
+          "screenshot": "https://nelitow.github.io/BatFlow/screenshot.png",
+          "image": "https://nelitow.github.io/BatFlow/og-image.jpg",
+          "license": "https://opensource.org/licenses/MIT",
+          "isAccessibleForFree": true,
+          "codeRepository": "https://github.com/nelitow/BatFlow",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Is BatFlow free?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Yes. BatFlow is free and open source under the MIT License. There is no paid version, account or tracking." }
+            },
+            {
+              "@type": "Question",
+              "name": "Which Macs does BatFlow run on?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Apple Silicon Macs on macOS 14 Sonoma or later. On Macs without a notch the panel opens from the top centre of the menu bar. Intel Macs are not supported." }
+            },
+            {
+              "@type": "Question",
+              "name": "Why does BatFlow ask for Accessibility access?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Only for the Slack badge: BatFlow reads the unread count Slack shows on its Dock icon through the Dock's accessibility tree. Everything else works without it, and BatFlow never needs a Slack token." }
+            },
+            {
+              "@type": "Question",
+              "name": "Does BatFlow change how my Mac charges?",
+              "acceptedAnswer": { "@type": "Answer", "text": "No. BatFlow only reads power and battery data. It leaves charging and macOS's own battery management alone." }
+            },
+            {
+              "@type": "Question",
+              "name": "How accurate is the power per app?",
+              "acceptedAnswer": { "@type": "Answer", "text": "It is an estimate. macOS does not report watts per app, so BatFlow splits the measured system draw above its recent idle level by each app's CPU time. The display, the idle baseline and system processes it can't read show up as Everything else." }
+            },
+            {
+              "@type": "Question",
+              "name": "How does BatFlow update?",
+              "acceptedAnswer": { "@type": "Answer", "text": "Through Sparkle, from GitHub Releases. Every update is signed, and BatFlow checks the signature before installing it. You can also check by hand in Settings. From 1.1.0, builds are signed with Developer ID and notarized by Apple." }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
 
     <style>
         :root {
@@ -22,33 +105,29 @@
             --accent-purple: #9d4edd;
             --accent-green: #00e676;
             --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
+            --text-secondary: #a3b1c6;
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
 
         body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-primary);
             line-height: 1.6;
             overflow-x: hidden;
         }
 
-        /* Glassmorphism Navigation */
+        a { color: var(--accent-cyan); }
+
         header {
-            position: fixed;
+            position: sticky;
             top: 0;
-            width: 100%;
-            padding: 18px 40px;
+            padding: 16px 32px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: rgba(11, 15, 25, 0.7);
+            background: rgba(11, 15, 25, 0.8);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             border-bottom: 1px solid var(--card-border);
@@ -56,190 +135,137 @@
         }
 
         .logo {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 1.25rem;
+            font-size: 1.2rem;
             font-weight: 700;
-            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            color: var(--text-primary);
+            text-decoration: none;
         }
 
-        .nav-links a {
+        nav a {
             color: var(--text-secondary);
             text-decoration: none;
             margin-left: 24px;
             font-size: 0.95rem;
-            transition: color 0.2s;
         }
 
-        .nav-links a:hover {
-            color: var(--text-primary);
-        }
+        nav a:hover { color: var(--text-primary); }
 
-        /* Hero Section */
-        .hero {
-            padding: 160px 20px 80px;
-            max-width: 1100px;
-            margin: 0 auto;
-            text-align: center;
-        }
+        main { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
 
-        .badge {
-            display: inline-block;
-            padding: 6px 16px;
-            border-radius: 999px;
-            background: rgba(0, 242, 254, 0.1);
-            color: var(--accent-cyan);
-            border: 1px solid rgba(0, 242, 254, 0.3);
-            font-size: 0.85rem;
-            font-weight: 600;
-            margin-bottom: 24px;
-        }
+        .hero { padding: 88px 0 56px; text-align: center; }
 
         h1 {
-            font-size: 3.5rem;
+            font-size: clamp(2.2rem, 5vw, 3.4rem);
             font-weight: 800;
             letter-spacing: -0.03em;
             line-height: 1.15;
-            margin-bottom: 24px;
-            background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            margin-bottom: 20px;
         }
 
-        .hero p {
-            font-size: 1.25rem;
+        .hero p.lead {
+            font-size: 1.2rem;
             color: var(--text-secondary);
-            max-width: 760px;
-            margin: 0 auto 40px;
+            max-width: 720px;
+            margin: 0 auto 36px;
         }
 
-        .cta-buttons {
-            display: flex;
-            justify-content: center;
-            gap: 16px;
-            margin-bottom: 60px;
+        .cta { display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
+
+        .btn-primary, .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            padding: 14px 28px;
+            border-radius: 12px;
+            font-weight: 700;
+            text-decoration: none;
         }
 
         .btn-primary {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            padding: 14px 32px;
-            border-radius: 12px;
             background: linear-gradient(135deg, var(--accent-cyan), #0072ff);
             color: #000;
-            font-weight: 700;
-            text-decoration: none;
-            box-shadow: 0 8px 32px rgba(0, 242, 254, 0.3);
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 12px 40px rgba(0, 242, 254, 0.5);
+            box-shadow: 0 8px 32px rgba(0, 242, 254, 0.25);
         }
 
         .btn-secondary {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            padding: 14px 28px;
-            border-radius: 12px;
             background: var(--card-bg);
             border: 1px solid var(--card-border);
             color: var(--text-primary);
             font-weight: 600;
-            text-decoration: none;
-            transition: background 0.2s;
         }
 
-        .btn-secondary:hover {
-            background: rgba(255, 255, 255, 0.08);
-        }
+        .requirements { color: var(--text-secondary); font-size: 0.95rem; margin-bottom: 8px; }
 
-        .hero-banner {
-            width: 100%;
-            max-width: 1000px;
-            border-radius: 20px;
+        .brew {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 10px 16px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.06);
             border: 1px solid var(--card-border);
-            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.9rem;
+            color: var(--text-primary);
         }
 
-        /* Features Section */
-        .features {
-            max-width: 1100px;
-            margin: 100px auto;
-            padding: 0 20px;
+        .screenshot {
+            display: block;
+            width: 100%;
+            max-width: 900px;
+            height: auto;
+            margin: 48px auto 0;
+            border-radius: 20px;
         }
 
-        .section-title {
-            text-align: center;
-            font-size: 2.2rem;
-            margin-bottom: 16px;
-        }
+        section { margin: 88px 0; }
 
-        .section-subtitle {
-            text-align: center;
-            color: var(--text-secondary);
-            margin-bottom: 60px;
-            font-size: 1.1rem;
-        }
+        h2 { text-align: center; font-size: 2rem; margin-bottom: 12px; }
+
+        .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 44px; }
 
         .grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 24px;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
         }
 
         .card {
             background: var(--card-bg);
             border: 1px solid var(--card-border);
             border-radius: 16px;
-            padding: 32px;
-            backdrop-filter: blur(10px);
-            transition: transform 0.2s, border-color 0.2s;
+            padding: 28px;
         }
 
-        .card:hover {
-            transform: translateY(-4px);
-            border-color: rgba(0, 242, 254, 0.4);
+        .card h3 { font-size: 1.15rem; margin-bottom: 10px; }
+
+        .card p { color: var(--text-secondary); font-size: 0.95rem; }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.9em;
+            background: rgba(255, 255, 255, 0.06);
+            padding: 1px 5px;
+            border-radius: 5px;
         }
 
-        .card-icon {
-            font-size: 2.2rem;
-            margin-bottom: 16px;
-        }
+        ol.steps { max-width: 720px; margin: 0 auto; padding-left: 22px; color: var(--text-secondary); }
 
-        .card h3 {
-            font-size: 1.3rem;
+        ol.steps li { margin-bottom: 10px; }
+
+        ol.steps strong { color: var(--text-primary); }
+
+        .faq { max-width: 760px; margin: 0 auto; }
+
+        .faq details {
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 16px 20px;
             margin-bottom: 12px;
+            background: var(--card-bg);
         }
 
-        .card p {
-            color: var(--text-secondary);
-            font-size: 0.95rem;
-        }
+        .faq summary { cursor: pointer; font-weight: 600; }
 
-        /* Note Banner */
-        .note-banner {
-            max-width: 1100px;
-            margin: 0 auto 100px;
-            padding: 24px 32px;
-            background: rgba(0, 230, 118, 0.05);
-            border: 1px solid rgba(0, 230, 118, 0.3);
-            border-radius: 16px;
-            display: flex;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .note-banner p {
-            color: #cbd5e1;
-            font-size: 0.95rem;
-        }
+        .faq details p { color: var(--text-secondary); margin-top: 10px; }
 
         footer {
             text-align: center;
@@ -249,96 +275,125 @@
             font-size: 0.9rem;
         }
 
-        footer a {
-            color: var(--accent-cyan);
-            text-decoration: none;
+        @media (max-width: 600px) {
+            header { padding: 14px 18px; }
+            nav a:not(.nav-download) { display: none; }
         }
     </style>
 </head>
 <body>
 
     <header>
-        <div class="logo">
-            ⚡️ BatFlow
-        </div>
-        <div class="nav-links">
+        <a class="logo" href="./">⚡️ BatFlow</a>
+        <nav>
             <a href="#features">Features</a>
-            <a href="#architecture">Architecture</a>
-            <a href="https://github.com/nelitow/BatFlow" target="_blank">GitHub</a>
-            <a href="https://github.com/nelitow/BatFlow/releases" class="btn-primary" style="padding: 8px 18px; font-size: 0.85rem;">Download</a>
-        </div>
+            <a href="#install">Install</a>
+            <a href="#faq">FAQ</a>
+            <a href="https://github.com/nelitow/BatFlow">GitHub</a>
+            <a class="nav-download" href="https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip">Download</a>
+        </nav>
     </header>
 
-    <section class="hero">
-        <div class="badge">Next-Gen macOS Menu Bar App</div>
-        <h1>Real-Time Battery & Power Flow Telemetry</h1>
-        <p>BatFlow brings deep hardware power distribution visualizers, SMC battery thermal sensing, and USB-C output port wattage monitoring to your Mac.</p>
+    <main>
+        <section class="hero" style="margin-top: 0;">
+            <h1>See where your Mac's power goes, right from the notch</h1>
+            <p class="lead">BatFlow is a free, open-source notch panel for macOS. Point at the notch or press <code>⌃⌥N</code> to see live watts from the adapter, into the system, the battery and USB-C accessories, the battery's temperature, and an estimate of which apps are using the power.</p>
 
-        <div class="cta-buttons">
-            <a href="https://github.com/nelitow/BatFlow/releases" class="btn-primary">
-                Download for macOS 
-            </a>
-            <a href="https://github.com/nelitow/BatFlow" target="_blank" class="btn-secondary">
-                View Source on GitHub
-            </a>
-        </div>
-
-        <img src="hero.jpg" alt="BatFlow Interface Banner" class="hero-banner" />
-    </section>
-
-    <div class="note-banner">
-        <div style="font-size: 2rem;">💡</div>
-        <div>
-            <strong style="color: var(--accent-green);">Designed for macOS 15 & macOS 27+</strong>
-            <p>Since recent macOS releases include built-in battery charging limits (e.g. 80% limit), BatFlow intentionally focuses on real-time hardware telemetry, live power flow visualizers, per-port USB-C wattage inspection, and thermal monitoring without interfering with native macOS system power management routines.</p>
-        </div>
-    </div>
-
-    <section class="features" id="features">
-        <h2 class="section-title">Engineered for Observability</h2>
-        <p class="section-subtitle">Comprehensive power metrics right in your system menu bar</p>
-
-        <div class="grid">
-            <div class="card">
-                <div class="card-icon">⚡️</div>
-                <h3>Real-Time Charge Flow Graph</h3>
-                <p>Interactive animated node diagram showing live power distribution between AC Charger (65W), Mac CPU/System Usage, Battery Charge Rate, and USB-C Output Ports.</p>
+            <div class="cta">
+                <a class="btn-primary" href="https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip">Download for macOS</a>
+                <a class="btn-secondary" href="https://github.com/nelitow/BatFlow">Source on GitHub</a>
             </div>
+            <p class="requirements">macOS 14 Sonoma or later · Apple Silicon · Free, MIT License · Signed and notarized from 1.1.0</p>
 
-            <div class="card">
-                <div class="card-icon">🌡</div>
-                <h3>Apple SMC Battery Temperature</h3>
-                <p>Direct interrogation of Apple Silicon SMC thermal keys (<code>TB0T</code>, <code>TB1T</code>, <code>TB2T</code>) for precise battery temperature in °C and °F.</p>
-            </div>
+            <img class="screenshot" src="screenshot.png" width="1392" height="768"
+                 alt="BatFlow's notch panel: a Power card with battery percentage, time remaining and adapter, system, battery, accessory and temperature readings, next to an Apps card listing each app's estimated watts">
+        </section>
 
-            <div class="card">
-                <div class="card-icon">🔌</div>
-                <h3>USB-C Output Ports Inspector</h3>
-                <p>Monitor real-time wattage (W), voltage (V), and current (A) delivered to connected external devices like your iPhone, iPad, or peripherals.</p>
-            </div>
+        <section id="features">
+            <h2>What BatFlow shows</h2>
+            <p class="subtitle">It only reads. Charging and macOS's own battery management are left alone.</p>
 
-            <div class="card">
-                <div class="card-icon">📊</div>
-                <h3>Historical Telemetry Charts</h3>
-                <p>Rolling performance charts tracking system power draw, battery charge/discharge rate, and temperature over time built with Swift Charts.</p>
+            <div class="grid">
+                <div class="card">
+                    <h3>Notch panel</h3>
+                    <p>Point at the notch or press <code>⌃⌥N</code> and a panel drops down with a Power card and an Apps card. On Macs without a notch it opens from the top centre of the menu bar. Settings sit behind the gear.</p>
+                </div>
+                <div class="card">
+                    <h3>Live power</h3>
+                    <p>Battery level, time to full or empty, and live watts for the adapter, the system, the battery and USB-C accessories, with a rolling graph.</p>
+                </div>
+                <div class="card">
+                    <h3>Battery temperature</h3>
+                    <p>Read from the Apple Silicon SMC keys <code>TB0T</code>, <code>TB1T</code> and <code>TB2T</code>, in °C or °F.</p>
+                </div>
+                <div class="card">
+                    <h3>Readout beside the notch</h3>
+                    <p>Power in, system draw and battery percentage stay visible to the left of the notch. You can turn it off in Settings.</p>
+                </div>
+                <div class="card">
+                    <h3>Power by app (estimated)</h3>
+                    <p>A rough split of the system's power by each app's CPU time. Helper processes count toward their app. macOS has no per-app watt meter, so this is a guide, not a measurement.</p>
+                </div>
+                <div class="card">
+                    <h3>Slack unreads</h3>
+                    <p>The badge from Slack's Dock icon (mentions and DMs, or • for other unreads) in the panel header. Needs Accessibility access; no Slack token.</p>
+                </div>
+                <div class="card">
+                    <h3>Light on resources</h3>
+                    <p>Native Swift and SwiftUI. While the panel is closed, only the readout beside the notch updates, once a second.</p>
+                </div>
+                <div class="card">
+                    <h3>Updates itself</h3>
+                    <p>Signed updates through Sparkle from GitHub Releases. The update check to GitHub is the only network request BatFlow makes.</p>
+                </div>
             </div>
+        </section>
 
-            <div class="card">
-                <div class="card-icon">⚙️</div>
-                <h3>Customizable Menu Bar Extra</h3>
-                <p>Tailor status bar item formats (<code>⚡️ 33% • 31.0°C • 65W</code>, compact, or percentage only) and configurable polling intervals.</p>
-            </div>
+        <section id="install">
+            <h2>Install</h2>
+            <p class="subtitle">About a minute.</p>
+            <ol class="steps">
+                <li><strong>Download</strong> <a href="https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip">BatFlow-macOS.zip</a> (or the <a href="https://github.com/nelitow/BatFlow/releases/latest">.dmg from the latest release</a>). From 1.1.0 you can also run <code>brew install --cask nelitow/tap/batflow</code>.</li>
+                <li><strong>Up to 1.0.8</strong> builds are unsigned, so the first time, right-click BatFlow and choose Open. From 1.1.0 they are signed and notarized and open normally.</li>
+                <li><strong>Move</strong> BatFlow to your Applications folder and open it.</li>
+                <li><strong>Point at the notch</strong> or press <code>⌃⌥N</code>. Opening BatFlow again from Finder or Spotlight also shows the panel.</li>
+                <li><strong>Optional:</strong> for the Slack badge, click Allow in Settings and turn BatFlow on under System Settings › Privacy &amp; Security › Accessibility.</li>
+            </ol>
+        </section>
 
-            <div class="card">
-                <div class="card-icon">🍃</div>
-                <h3>Native & Lightweight</h3>
-                <p>Built 100% natively in Swift & SwiftUI with zero third-party dependencies. Ultra-low CPU usage and memory footprint.</p>
+        <section id="faq">
+            <h2>Questions</h2>
+            <div class="faq">
+                <details>
+                    <summary>Is BatFlow free?</summary>
+                    <p>Yes. BatFlow is free and open source under the MIT License. There is no paid version, account or tracking.</p>
+                </details>
+                <details>
+                    <summary>Which Macs does BatFlow run on?</summary>
+                    <p>Apple Silicon Macs on macOS 14 Sonoma or later. On Macs without a notch the panel opens from the top centre of the menu bar. Intel Macs are not supported.</p>
+                </details>
+                <details>
+                    <summary>Why does BatFlow ask for Accessibility access?</summary>
+                    <p>Only for the Slack badge: BatFlow reads the unread count Slack shows on its Dock icon through the Dock's accessibility tree. Everything else works without it, and BatFlow never needs a Slack token.</p>
+                </details>
+                <details>
+                    <summary>Does BatFlow change how my Mac charges?</summary>
+                    <p>No. BatFlow only reads power and battery data. It leaves charging and macOS's own battery management alone.</p>
+                </details>
+                <details>
+                    <summary>How accurate is the power per app?</summary>
+                    <p>It is an estimate. macOS does not report watts per app, so BatFlow splits the measured system draw above its recent idle level by each app's CPU time. The display, the idle baseline and system processes it can't read show up as Everything else.</p>
+                </details>
+                <details>
+                    <summary>How does BatFlow update?</summary>
+                    <p>Through Sparkle, from GitHub Releases. Every update is signed, and BatFlow checks the signature before installing it. You can also check by hand in Settings. From 1.1.0, builds are signed with Developer ID and notarized by Apple.</p>
+                </details>
             </div>
-        </div>
-    </section>
+        </section>
+    </main>
 
     <footer>
-        <p>BatFlow is open-source under the <a href="https://github.com/nelitow/BatFlow/blob/main/LICENSE">MIT License</a>. Created with ❤️ for macOS.</p>
+        <p>BatFlow is open source under the <a href="https://github.com/nelitow/BatFlow/blob/main/LICENSE">MIT License</a>. <a href="https://github.com/nelitow/BatFlow/releases">Releases</a> · <a href="https://github.com/nelitow/BatFlow/issues">Report a problem</a></p>
     </footer>
 
 </body>
