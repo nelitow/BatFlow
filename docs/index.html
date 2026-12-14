@@ -88,7 +88,7 @@
             {
               "@type": "Question",
               "name": "How does BatFlow update?",
-              "acceptedAnswer": { "@type": "Answer", "text": "Through Sparkle, from GitHub Releases. Every update is signed, and BatFlow checks the signature before installing it. You can also check by hand in Settings. Builds are signed with Developer ID and notarized by Apple." }
+              "acceptedAnswer": { "@type": "Answer", "text": "Through Sparkle, from GitHub Releases. Every update is signed, and BatFlow checks the signature before installing it. You can also check by hand in Settings. From 1.1.0, builds are signed with Developer ID and notarized by Apple." }
             }
           ]
         }
@@ -303,8 +303,7 @@
                 <a class="btn-primary" href="https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip">Download for macOS</a>
                 <a class="btn-secondary" href="https://github.com/nelitow/BatFlow">Source on GitHub</a>
             </div>
-            <p class="requirements">macOS 14 Sonoma or later · Apple Silicon · Free, MIT License · Signed and notarized</p>
-            <div class="brew">brew install --cask nelitow/tap/batflow</div>
+            <p class="requirements">macOS 14 Sonoma or later · Apple Silicon · Free, MIT License · Signed and notarized from 1.1.0</p>
 
             <img class="screenshot" src="screenshot.png" width="1392" height="768"
                  alt="BatFlow's notch panel: a Power card with battery percentage, time remaining and adapter, system, battery, accessory and temperature readings, next to an Apps card listing each app's estimated watts">
@@ -354,7 +353,8 @@
             <h2>Install</h2>
             <p class="subtitle">About a minute.</p>
             <ol class="steps">
-                <li><strong>Download</strong> <a href="https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip">BatFlow-macOS.zip</a> (or the <a href="https://github.com/nelitow/BatFlow/releases/latest">.dmg from the latest release</a>), or run <code>brew install --cask nelitow/tap/batflow</code>.</li>
+                <li><strong>Download</strong> <a href="https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip">BatFlow-macOS.zip</a> (or the <a href="https://github.com/nelitow/BatFlow/releases/latest">.dmg from the latest release</a>). From 1.1.0 you can also run <code>brew install --cask nelitow/tap/batflow</code>.</li>
+                <li><strong>Up to 1.0.8</strong> builds are unsigned, so the first time, right-click BatFlow and choose Open. From 1.1.0 they are signed and notarized and open normally.</li>
                 <li><strong>Move</strong> BatFlow to your Applications folder and open it.</li>
                 <li><strong>Point at the notch</strong> or press <code>⌃⌥N</code>. Opening BatFlow again from Finder or Spotlight also shows the panel.</li>
                 <li><strong>Optional:</strong> for the Slack badge, click Allow in Settings and turn BatFlow on under System Settings › Privacy &amp; Security › Accessibility.</li>
@@ -386,7 +386,7 @@
                 </details>
                 <details>
                     <summary>How does BatFlow update?</summary>
-                    <p>Through Sparkle, from GitHub Releases. Every update is signed, and BatFlow checks the signature before installing it. You can also check by hand in Settings. Builds are signed with Developer ID and notarized by Apple.</p>
+                    <p>Through Sparkle, from GitHub Releases. Every update is signed, and BatFlow checks the signature before installing it. You can also check by hand in Settings. From 1.1.0, builds are signed with Developer ID and notarized by Apple.</p>
                 </details>
             </div>
         </section>

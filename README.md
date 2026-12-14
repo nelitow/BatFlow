@@ -14,7 +14,7 @@
 ## [⬇️ Download BatFlow for macOS](https://github.com/nelitow/BatFlow/releases/latest/download/BatFlow-macOS.zip)
 
 > **Download · Unzip · Double-click to run.** No installer needed.
-> Requires macOS 14 (Sonoma) or later on an Apple Silicon Mac. Signed with Developer ID and notarized by Apple.
+> Requires macOS 14 (Sonoma) or later on an Apple Silicon Mac. From 1.1.0, builds are signed with Developer ID and notarized by Apple. Builds up to 1.0.8 are unsigned: the first time, right-click BatFlow and choose **Open**.
 
 <br/>
 
@@ -58,7 +58,9 @@ Built with Swift, SwiftUI, and low-level IOKit & Apple SMC interfaces, BatFlow p
 3. Drag `BatFlow.app` to your **Applications** folder
 4. Double-click to launch, then point at the notch or press ⌃⌥N. Open BatFlow again from Finder or Spotlight to show the panel
 
-### Option B — Homebrew
+### Option B — Homebrew (from 1.1.0)
+
+The cask is published with the first signed release, 1.1.0. After that:
 
 ```bash
 brew install --cask nelitow/tap/batflow
